@@ -11,6 +11,7 @@ pub mod pb {
 }
 
 // Yes, I know that search in vecs is going to be O(n)
+#[derive(Default)]
 pub struct AuthService {
     users: Mutex<Vec<User>>,
     sessions: Mutex<Vec<Session>>,
