@@ -2,7 +2,6 @@ use std::sync::Mutex;
 
 use crate::models::*;
 use hash_utils::{hash_password, verify_password};
-use sqlx::PgPool;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
@@ -46,11 +45,47 @@ impl pb::auth_service_server::AuthService for AuthService {
         &self,
         request: Request<pb::SignInRequest>,
     ) -> Result<Response<pb::SignInResponse>, Status> {
+        let pb::SignInRequest { username, password } = request.into_inner();
+
+        let user_id = {
+            let users = self.users.lock().unwrap();
+            // Same error for unknown user and wrong password: don't leak which usernames exist.
+            users
+                .iter()
+                .find(|u| u.username == username && verify_password(&password, &u.password_hash))
+                .map(|u| u.id)
+                .ok_or_else(|| Status::unauthenticated("Invalid username or password"))?
+        };
+
+        let session_token = Uuid::new_v4().to_string();
+        // Yeaah, we dont need salt for this, i know
+        let token_hash =
+            hash_password(&session_token).map_err(|_| Status::internal("Error during hashing"))?;
+        self.sessions.lock().unwrap().push(Session {
+            token_hash,
+            user_id,
+        });
+
+        Ok(Response::new(pb::SignInResponse {
+            user_id: user_id.to_string(),
+            session_token,
+        }))
     }
 
     async fn sign_out(
         &self,
         request: Request<pb::SignOutRequest>,
     ) -> Result<Response<pb::SignOutResponse>, Status> {
+        let token = request.into_inner().session_token;
+
+        // Yeah, yeah...
+        let mut sessions = self.sessions.lock().unwrap();
+        let idx = sessions
+            .iter()
+            .position(|s| verify_password(&token, &s.token_hash))
+            .ok_or_else(|| Status::unauthenticated("Invalid session token"))?;
+        sessions.remove(idx);
+
+        Ok(Response::new(pb::SignOutResponse {}))
     }
 }
