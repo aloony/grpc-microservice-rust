@@ -9,8 +9,12 @@ path = "src/hash_utils.rs"
 
 
 [[bin]]
-name = "auth"
+name = "server"
 path = "src/auth-service/main.rs"
+
+[[bin]]
+name = "client"
+path = "src/client/main.rs"
 
 [dependencies]
 tonic = "0.9" # used by all
