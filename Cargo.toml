@@ -16,6 +16,10 @@ path = "src/auth-service/main.rs"
 name = "client"
 path = "src/client/main.rs"
 
+[[bin]]
+name = "health-check"
+path = "src/health-check/main.rs"
+
 [dependencies]
 tonic = "0.9" # used by all
 prost = "0.11" # used by all
