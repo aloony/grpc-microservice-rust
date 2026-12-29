@@ -1,23 +1,19 @@
-use anyhow::Result;
-use dotenvy::dotenv;
-use sqlx::{PgPool, postgres::PgPoolOptions};
 use tonic::transport::Server;
 
 mod auth;
 mod models;
 
+use auth::AuthService;
+use auth::pb::auth_service_server::AuthServiceServer;
+
 #[tokio::main]
-async fn main() -> Result<()> {
-    dotenv().ok();
-
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = "0.0.0.0:50051".parse()?;
+    println!("auth gRPC server listening on {addr}");
 
-    let db_pool = PgPoolOptions::new()
-        .connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
-    // Next, i should create AuthService
-
-    unreachable!()
+    Server::builder()
+        .add_service(AuthServiceServer::new(AuthService::default()))
+        .serve(addr)
+        .await?;
+    Ok(())
 }
