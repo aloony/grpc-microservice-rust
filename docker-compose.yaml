@@ -1,0 +1,41 @@
+x-rust: &rust
+  image: rust:1
+  working_dir: /app
+  volumes:
+    - .:/app
+    - cargo-registry:/usr/local/cargo/registry
+    - cargo-target:/target # keep container builds out of host ./target
+  environment:
+    CARGO_TARGET_DIR: /target
+  develop:
+    watch:
+      - { path: ./src, action: restart }
+      - { path: ./proto, action: restart }
+      - { path: ./Cargo.toml, action: restart }
+      - { path: ./build.rs, action: restart }
+
+services:
+  server:
+    <<: *rust
+    command: ["sh", "-c", "command -v protoc >/dev/null || (apt-get update && apt-get install -y protobuf-compiler); exec cargo run --bin server"]
+    ports:
+      - "50051:50051"
+    healthcheck: # healthy once the port accepts connections (bash's /dev/tcp, no extra tools)
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/50051"]
+      interval: 2s
+      start_period: 10m # first build compiles every dependency; failures here don't count
+
+  health-check:
+    <<: *rust
+    command: ["sh", "-c", "command -v protoc >/dev/null || (apt-get update && apt-get install -y protobuf-compiler); exec cargo run --bin health-check"]
+    environment:
+      CARGO_TARGET_DIR: /target
+      AUTH_SERVICE_IP: server
+    depends_on:
+      server:
+        condition: service_healthy # also keeps the two from downloading crates at the same time
+    restart: on-failure
+
+volumes:
+  cargo-registry:
+  cargo-target:
